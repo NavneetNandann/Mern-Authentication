@@ -1,18 +1,32 @@
 import { catchAsyncError } from "./catchAsyncError.js";
 import ErrorHandler from "./error.js";
-import jwt from "jsonwebtoken";
+import { verifyAccessToken } from "../utils/tokenUtils.js";
 import { User } from "../models/userModel.js";
 
-export const isAuthenticated = catchAsyncError(async (req, res, next) => {
-    const { token } = req.cookies;
+export const isAuthenticated = catchAsyncError(async(req, res, next) => {
+    let token;
 
-    if (!token) {
-        return next(new ErrorHandler("User is not authenticated", 401));
+    if(req.cookies?.accessToken) {
+        token = req.cookies.accessToken;
+
+    }
+    if(!token){
+        return next(new ErrorHandler(
+            'Not authorized - no token', 401
+        ));
     }
 
-    const decodedData = jwt.verify(token, process.env.JWT_SECRET_KEY);
+    const decoded = verifyAccessToken(token);
+    if(!decoded){
+        return next(new ErrorHandler('Not authorised - Invalid token', 401));
 
-    req.user = await User.findById(decodedData.id);
+    }
 
+    const user = await User.findById(decoded.id).select('-password -refreshToken');
+    if(!user){
+        return next(new ErrorHandler('User not found', 401));
+
+    }
+    req.user = user;
     next();
 });
